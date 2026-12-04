@@ -1,0 +1,33 @@
+name: Publish Homebrew release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the tagged source
+        run: |
+          git init --quiet
+          git fetch --quiet --depth=1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+
+      - name: Verify the Cask and publish its archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          version="${tag#v}"
+          archive="dist/liveframe-$version-macos-arm64.tar.gz"
+          grep -Fxq "  version \"$version\"" Casks/liveframe.rb
+          sha=$(awk -F'"' '/^  sha256 / {print $2}' Casks/liveframe.rb)
+          echo "$sha  $archive" | sha256sum --check
+          gh release create "$tag" "$archive" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --title "LiveFrame $version" --notes-from-tag

@@ -35,8 +35,8 @@ liveframe "旅行.mp4" --iphone-look -o "成片/旅行 60fps.mp4"
 ```sh
 version=0.1.0
 python3 CLI/package_homebrew.py "$version" --repository mbmmhk/homebrew-liveframe
-mkdir -p Casks
+mkdir -p Casks dist
 cp "build/homebrew/$version/Casks/liveframe.rb" Casks/liveframe.rb
 ```
 
-将新的 Cask 和对应源码提交到默认分支。在 GitHub 为该提交创建标签为 `v版本号` 的 Release，例如 `v0.1.0`，把同次构建在 `build/homebrew/版本号/` 下生成的 `.tar.gz` 原样上传为附件。
+将 Cask、安装包和对应源码提交到 `main`，创建带发行说明的注释标签（例如 `v0.1.0`），然后推送分支和标签。GitHub Actions 会核对 Cask 中的校验值，并把同一份安装包发布为该版本的 Release 附件。
