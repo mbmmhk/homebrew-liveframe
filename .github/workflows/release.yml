@@ -54,6 +54,7 @@ jobs:
               --jq ".assets[] | select(.name == \"$(basename "$archive")\") | .digest")
             [[ "$remote_sha" == "sha256:$sha" ]]
           else
+            git for-each-ref --format='%(contents)' "refs/tags/$TAG" > "$RUNNER_TEMP/release-notes.md"
             gh release create "$TAG" "$archive" --repo "$GITHUB_REPOSITORY" \
-              --verify-tag --title "LiveFrame $version" --notes-from-tag
+              --verify-tag --title "LiveFrame $version" --notes-file "$RUNNER_TEMP/release-notes.md"
           fi
