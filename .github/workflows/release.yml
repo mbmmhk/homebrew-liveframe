@@ -2,32 +2,58 @@ name: Publish Homebrew release
 
 on:
   push:
-    tags:
-      - 'v*'
+    branches: [main]
+    paths: ['Casks/liveframe.rb', '.github/workflows/release.yml']
+    tags: ['v*']
 
 permissions:
   contents: write
+
+concurrency:
+  group: homebrew-release
+  cancel-in-progress: false
 
 jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
-      - name: Check out the tagged source
+      - name: Locate the version tag
+        id: version
         run: |
           git init --quiet
-          git fetch --quiet --depth=1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git fetch --quiet --depth=1 origin "$GITHUB_SHA"
           git checkout --quiet --detach FETCH_HEAD
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            tag="$GITHUB_REF_NAME"
+          else
+            tag="v$(awk -F'"' '/^  version / {print $2}' Casks/liveframe.rb)"
+          fi
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [[ -z "$(git ls-remote --tags origin "refs/tags/$tag")" ]]; then
+            echo "Waiting for the $tag tag."
+            exit 0
+          fi
+          git fetch --quiet --depth=1 origin "refs/tags/$tag:refs/tags/$tag"
+          git checkout --quiet --detach "$tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
-      - name: Verify the Cask and publish its archive
+      - name: Verify and publish the tagged archive
+        if: steps.version.outputs.tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
         run: |
-          tag="$GITHUB_REF_NAME"
-          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          version="${tag#v}"
+          version="${TAG#v}"
           archive="dist/liveframe-$version-macos-arm64.tar.gz"
           grep -Fxq "  version \"$version\"" Casks/liveframe.rb
           sha=$(awk -F'"' '/^  sha256 / {print $2}' Casks/liveframe.rb)
           echo "$sha  $archive" | sha256sum --check
-          gh release create "$tag" "$archive" --repo "$GITHUB_REPOSITORY" \
-            --verify-tag --title "LiveFrame $version" --notes-from-tag
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            remote_sha=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets \
+              --jq ".assets[] | select(.name == \"$(basename "$archive")\") | .digest")
+            [[ "$remote_sha" == "sha256:$sha" ]]
+          else
+            gh release create "$TAG" "$archive" --repo "$GITHUB_REPOSITORY" \
+              --verify-tag --title "LiveFrame $version" --notes-from-tag
+          fi
